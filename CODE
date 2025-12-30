@@ -1,0 +1,88 @@
+#include <ESP32Servo.h>   // Servo library for Arduino Nano ESP32
+
+// -------- PIN DEFINITIONS --------
+constexpr int SERVO_PIN  = D9;
+constexpr int BUTTON_PIN = D2;
+constexpr int LED_PIN    = D12;
+
+// -------- CONSTANTS --------
+constexpr unsigned long INTERVAL = 900000; // 15 minutes change this if you want a different time (in milliseconds)
+constexpr int BASE_ANGLE = 0;
+constexpr int STEP_ANGLE = 60; // change to desired angle change
+constexpr unsigned long DEBOUNCE_DELAY = 50; // milliseconds
+
+// -------- OBJECTS --------
+Servo servo;
+
+// -------- VARIABLES --------
+bool running = false;
+
+// Button debounce variables
+bool lastButtonState   = HIGH;  // last accepted stable state
+bool stableButtonState = HIGH;  // last raw reading
+
+unsigned long lastActionTime   = 0;
+unsigned long lastDebounceTime = 0;
+
+// -------- SETUP --------
+void setup()
+{
+  pinMode(BUTTON_PIN, INPUT_PULLUP);
+  pinMode(LED_PIN, OUTPUT);
+
+  servo.setPeriodHertz(50);            // Standard servo PWM
+  servo.attach(SERVO_PIN, 500, 2400);  // Min/max pulse width (milliseconds)
+  servo.write(BASE_ANGLE);
+
+  digitalWrite(LED_PIN, LOW);
+}
+
+// -------- LOOP --------
+void loop()
+{
+  bool reading = digitalRead(BUTTON_PIN);
+
+  // If the button reading changed, reset debounce timer
+  if (reading != stableButtonState)
+  {
+    lastDebounceTime = millis();
+  }
+
+  // If the reading has been stable long enough
+  if ((millis() - lastDebounceTime) > DEBOUNCE_DELAY)
+  {
+    // Accept the new stable state
+    if (reading != lastButtonState)
+    {
+      lastButtonState = reading;
+
+      // Detect button press (HIGH → LOW)
+      if (lastButtonState == LOW)
+      {
+        running = !running;
+
+        if (running)
+        {
+          lastActionTime = millis(); // reset timer when starting
+        }
+      }
+    }
+  }
+
+  // Save raw reading for next loop
+  stableButtonState = reading;
+
+  // LED shows whether the system is running
+  digitalWrite(LED_PIN, running ? HIGH : LOW);
+
+  // Servo timing logic
+  if (running && millis() - lastActionTime >= INTERVAL)
+  {
+    lastActionTime = millis();
+
+    servo.write(BASE_ANGLE + STEP_ANGLE);
+    delay(300);                 // allow servo to move
+    servo.write(BASE_ANGLE);
+  }
+}
+
